@@ -8,7 +8,7 @@ export * from './external.entities';
 export * from './sync.entities';
 import { Permission, Role, User, UserSession } from './users.entities';
 import { Patient, PatientAllergy, PatientChronicCondition, PatientHospitalization } from './patients.entities';
-import { Professional, ProfessionalSpecialty } from './professionals.entities';
+import { Professional, ProfessionalAccessRequest, ProfessionalSpecialty } from './professionals.entities';
 import { HealthUnit, HealthUnitIntegration } from './health-units.entities';
 import { Appointment, Attendance, AttendanceProcedure, AttendanceVitalSigns, Exam, ExamRequest, ExamResult, Prescription, PrescriptionMedication, Referral } from './clinical.entities';
 import { AccessPermission, AuditLog, Notification, SystemSetting } from './system.entities';
@@ -19,7 +19,7 @@ import { Synchronization, SynchronizationLog } from './sync.entities';
 export const ENTITIES = [
   Permission, Role, User, UserSession,
   Patient, PatientAllergy, PatientChronicCondition, PatientHospitalization,
-  Professional, ProfessionalSpecialty, HealthUnit, HealthUnitIntegration,
+  Professional, ProfessionalAccessRequest, ProfessionalSpecialty, HealthUnit, HealthUnitIntegration,
   Appointment, Attendance, AttendanceProcedure, AttendanceVitalSigns, Exam, ExamRequest, ExamResult,
   Prescription, PrescriptionMedication, Referral,
   Notification, AuditLog, AccessPermission, SystemSetting,

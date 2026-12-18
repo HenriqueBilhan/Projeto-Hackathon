@@ -195,6 +195,48 @@
       });
     }
 
+    /* ---- Solicitações de acesso feitas pelos próprios profissionais ---- */
+    let solicitacoes = [];
+    async function carregarSolicitacoes() {
+      try { solicitacoes = await Api.get("/professional-requests"); } catch (err) { solicitacoes = []; C.erroApi(err); }
+      renderSolicitacoes();
+    }
+    function renderSolicitacoes() {
+      const pend = solicitacoes.filter((r) => r.status === "Pendente").length;
+      qs("#sol-contagem").textContent = pend ? `${pend} pendente(s)` : "";
+      const cor = { Pendente: "alerta", Aprovada: "sucesso", Negada: "perigo" };
+      C.tabela(qs("#sol-tabela"), {
+        rotulo: "Solicitações de acesso", linhas: solicitacoes, vazio: "Nenhuma solicitação de acesso recebida.",
+        colunas: [
+          { titulo: "Profissional", render: (r) => `<span class="cell-strong">${esc(r.nome)}</span><span class="cell-sub">${esc(r.cargo)} · ${esc(r.registro)} · CPF ${esc(r.cpf)}</span>` },
+          { titulo: "Especialidade", render: (r) => esc(r.especialidade) },
+          { titulo: "Unidade", render: (r) => esc(r.unidadeNome) },
+          { titulo: "Contato", render: (r) => `${esc(r.email)}<span class="cell-sub">${esc(r.telefone)}</span>` },
+          { titulo: "Situação", render: (r) => `<span class="badge badge-${cor[r.status]}">${esc(r.status)}</span>${r.motivo ? `<span class="cell-sub">${esc(r.motivo)}</span>` : ""}` },
+          { titulo: "Ações", render: (r) => r.status !== "Pendente" ? "" : `<div class="actions"><button type="button" class="btn btn-primary btn-sm" data-aprovar="${r.id}">${ico("check")} Aprovar</button><button type="button" class="btn btn-ghost btn-sm text-danger" data-negar="${r.id}">${ico("x")} Negar</button></div>` }
+        ]
+      });
+    }
+    qs("#sol-tabela").addEventListener("click", async (e) => {
+      const ap = e.target.closest("[data-aprovar]"); const ng = e.target.closest("[data-negar]");
+      if (ap) {
+        const r = solicitacoes.find((x) => x.id === ap.dataset.aprovar);
+        if (!(await C.confirmar({ titulo: "Aprovar acesso", mensagem: `Aprovar o acesso de ${r.nome}? A conta será criada e ele poderá entrar com o CPF e a senha que escolheu.`, rotulo: "Aprovar" }))) return;
+        try { await Api.post(`/professional-requests/${r.id}/approve`, {}); C.toast(`Acesso de ${r.nome} aprovado.`, "sucesso"); await recarregar(); render(); await carregarSolicitacoes(); }
+        catch (err) { C.erroApi(err, "Não foi possível aprovar"); }
+      }
+      if (ng) {
+        const r = solicitacoes.find((x) => x.id === ng.dataset.negar);
+        C.abrirModal({
+          titulo: "Negar acesso", corpo: `<p>Negar a solicitação de <strong>${esc(r.nome)}</strong>?</p><form id="form-neg" class="form-grid" novalidate><div class="field span-all"><label for="ng-motivo">Motivo (opcional)</label><input class="input" id="ng-motivo" name="motivo" maxlength="255"></div></form>`,
+          acoes: [{ label: "Cancelar", onClick: "fechar" }, { label: "Negar acesso", classe: "btn-primary", icone: "x", onClick: async (fechar, m) => {
+            try { await Api.post(`/professional-requests/${r.id}/deny`, { motivo: qs("#ng-motivo", m).value.trim() || undefined }); fechar(); C.toast("Solicitação negada.", "alerta"); await carregarSolicitacoes(); }
+            catch (err) { C.erroApi(err, "Não foi possível negar"); }
+          } }]
+        });
+      }
+    });
+
     form.addEventListener("input", render);
     form.addEventListener("reset", () => setTimeout(render, 0));
     qs("#btn-novo-prof").addEventListener("click", () => abrirForm());
@@ -219,6 +261,7 @@
     });
     await recarregar();
     render();
+    await carregarSolicitacoes();
   }, "admin");
 
   /* ------------------------------------------------------------------------
@@ -243,7 +286,7 @@
             ${u.integrada ? `<span class="small muted">${ico("link")} Integrada desde ${esc(C.fmtData(u.desde))}</span>` : `<button type="button" class="btn btn-success btn-sm" data-homologar="${u.id}">${ico("plug-zap")} Homologar integração</button>`}
             <span class="actions"><button type="button" class="btn btn-secondary btn-sm" data-editar="${u.id}">${ico("pencil")} Editar</button><button type="button" class="btn btn-ghost btn-sm text-danger" data-excluir="${u.id}" aria-label="Excluir ${esc(u.nome)}">${ico("trash-2")}</button></span>
           </div>
-        </article>`).join("") : `<div class="empty">${ico("building")}<span>${todas.length ? "Nenhuma unidade encontrada." : "Nenhuma unidade cadastrada. Use \"Importar do CNES\" para trazer estabelecimentos reais."}</span></div>`;
+        </article>`).join("") : `<div class="empty">${ico("building")}<span>${todas.length ? "Nenhuma unidade encontrada." : "Nenhuma unidade cadastrada. Clique em \"Cadastrar\" e informe o código CNES para preencher os dados automaticamente."}</span></div>`;
       C.icones();
     }
 
@@ -252,20 +295,44 @@
       C.abrirModal({
         titulo: nova ? "Cadastrar unidade de saúde" : "Editar unidade", tamanho: "lg",
         corpo: `<form id="form-uni" class="form-grid" novalidate>
+          <div class="field span-all"><label for="fu-cnes">Código CNES${nova ? " (digite para preencher automaticamente)" : ""}</label>
+            <div class="flex gap-2"><input class="input" id="fu-cnes" name="cnes" value="${esc(u.cnes || "")}" inputmode="numeric" maxlength="7" placeholder="Ex.: 2569302" autocomplete="off">${nova ? `<button type="button" class="btn btn-secondary" id="fu-buscar">${ico("search")} Buscar</button>` : ""}</div>
+            <span class="field-hint" id="fu-cnes-msg" aria-live="polite"></span><span class="field-error" data-erro-de="fu-cnes"></span><input type="hidden" name="codigoMunicipio" id="fu-mun"></div>
           <div class="field span-all"><label for="fu-nome">Nome da unidade <span class="req">*</span></label><input class="input" id="fu-nome" name="nome" value="${esc(u.nome || "")}" required><span class="field-error" data-erro-de="fu-nome"></span></div>
           <div class="field"><label for="fu-tipo">Tipo <span class="req">*</span></label><select class="select" id="fu-tipo" name="tipo" required>${TIPOS_UNIDADE.map((t) => `<option ${t === u.tipo ? "selected" : ""}>${t}</option>`).join("")}</select></div>
-          <div class="field"><label for="fu-cnes">CNES</label><input class="input" id="fu-cnes" name="cnes" value="${esc(u.cnes || "")}" inputmode="numeric" maxlength="7"><span class="field-error" data-erro-de="fu-cnes"></span></div>
           <div class="field span-all"><label for="fu-end">Endereço <span class="req">*</span></label><input class="input" id="fu-end" name="endereco" value="${esc(u.endereco || "")}" required><span class="field-error" data-erro-de="fu-end"></span></div>
           <div class="field"><label for="fu-tel">Telefone</label><input class="input" id="fu-tel" name="telefone" value="${esc(u.telefone && u.telefone !== "—" ? u.telefone : "")}"></div>
           <div class="field"><label for="fu-hor">Horário de funcionamento</label><input class="input" id="fu-hor" name="horario" value="${esc(u.horario && u.horario !== "—" ? u.horario : "")}" placeholder="Ex.: 07h às 19h"></div>
           <div class="field span-all"><label for="fu-resp">Responsável técnico</label><input class="input" id="fu-resp" name="responsavel" value="${esc(u.responsavel && u.responsavel !== "—" ? u.responsavel : "")}"></div>
           <div class="field span-all"><label class="switch"><input type="checkbox" id="fu-int" ${u.integrada ? "checked" : ""}><span class="track"></span><span>Unidade integrada à rede Conecta (compartilha registros)</span></label></div>
         </form>`,
+        aoAbrir: (m) => {
+          if (!nova) return;
+          const campo = qs("#fu-cnes", m); const msg = qs("#fu-cnes-msg", m); let ultimo = "";
+          const dizer = (t, cls) => { msg.textContent = t; msg.className = "field-hint " + (cls || ""); };
+          async function buscar() {
+            const cod = C.somenteDigitos(campo.value);
+            if (!cod || cod.length > 7) { dizer("Informe o código CNES (até 7 dígitos).", "text-danger"); return; }
+            if (cod === ultimo) return; ultimo = cod;
+            dizer("Consultando a base do CNES…");
+            try {
+              const r = await Api.get(`/health-units/cnes/${cod}`);
+              if (r.jaCadastrada) { dizer(`${r.nome} já está cadastrada como unidade da rede.`, "text-danger"); return; }
+              qs("#fu-nome", m).value = r.nome; qs("#fu-end", m).value = r.endereco; qs("#fu-tel", m).value = r.telefone || "";
+              qs("#fu-mun", m).value = r.codigoMunicipio || ""; campo.value = r.cnes;
+              if (r.tipo) qs("#fu-tipo", m).value = r.tipo;
+              dizer(`✔ Encontrado: ${r.tipoDescricao || "estabelecimento"}${r.municipio ? " · " + r.municipio : ""}.${r.tipo ? "" : " Tipo fora das categorias do Conecta — escolha o tipo manualmente."}${r.desabilitada ? " ⚠ Estabelecimento desabilitado no CNES." : ""}`, r.desabilitada || !r.tipo ? "text-danger" : "text-success");
+              C.icones();
+            } catch (err) { ultimo = ""; dizer(err.message || "Não foi possível consultar o CNES.", "text-danger"); }
+          }
+          campo.addEventListener("input", () => { campo.value = C.somenteDigitos(campo.value).slice(0, 7); if (campo.value.length === 7) buscar(); });
+          qs("#fu-buscar", m).addEventListener("click", buscar);
+        },
         acoes: [{ label: "Cancelar", onClick: "fechar" }, { label: nova ? "Cadastrar" : "Salvar", classe: "btn-primary", icone: "save", onClick: async (fechar, m) => {
           const f = qs("#form-uni", m);
           if (!C.validarFormulario(f, { cnes: (v) => (!v || /^\d{7}$/.test(v) ? "" : "O CNES deve ter 7 dígitos.") })) return;
           const d = C.dadosFormulario(f); d.integrada = qs("#fu-int", m).checked;
-          ["cnes", "telefone", "horario", "responsavel"].forEach((k) => { if (!d[k]) { if (nova) delete d[k]; else d[k] = ""; } });
+          ["cnes", "telefone", "horario", "responsavel", "codigoMunicipio"].forEach((k) => { if (!d[k]) { if (nova) delete d[k]; else d[k] = ""; } });
           if (!nova && d.cnes === "") delete d.cnes;
           try {
             const r = nova ? await Api.post("/health-units", d) : await Api.patch(`/health-units/${u.id}`, d);

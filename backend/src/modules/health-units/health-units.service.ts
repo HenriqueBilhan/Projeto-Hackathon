@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { Attendance, ExternalEstablishment, HealthUnit, HealthUnitIntegration, Professional } from '../../database/entities';
+import { Attendance, ExternalEstablishment, ExternalMunicipality, ExternalUnitType, HealthUnit, HealthUnitIntegration, Professional } from '../../database/entities';
 import { paginated, resolveSort } from '../../common/dto/pagination.dto';
 import { todayWall } from '../../common/utils/dates';
 import type { AuthUser } from '../../common/types';
@@ -96,6 +96,24 @@ export class HealthUnitsService {
     await this.units.delete(id); // registros clínicos usam RESTRICT: o filtro global devolve 409 se houver vínculos
     await this.audit.log(user, 'Exclusão de unidade', { detail: u.name });
     return { id };
+  }
+
+  /** Consulta um código CNES na base local (ZIP oficial / sincronização) e devolve os dados para preencher o cadastro. */
+  async lookupCnes(codigo: string) {
+    const cnes = codigo.padStart(7, '0');
+    let est: ExternalEstablishment | null = await this.ds.getRepository(ExternalEstablishment).findOne({ where: { codigoCnes: cnes } });
+    if (!est) { try { est = await this.ms.refreshEstablishment(cnes); } catch { est = null; } }
+    if (!est) throw new NotFoundException({ message: 'Código CNES não encontrado na base do Ministério da Saúde.', code: 'CNES_NOT_FOUND' });
+    const [tipo, mun, jaCadastrada] = await Promise.all([
+      est.codigoTipoUnidade !== null ? this.ds.getRepository(ExternalUnitType).findOne({ where: { codigoTipoUnidade: est.codigoTipoUnidade } }) : null,
+      est.codigoMunicipio ? this.ds.getRepository(ExternalMunicipality).findOne({ where: { codigoMunicipio: est.codigoMunicipio } }) : null,
+      this.units.exist({ where: { cnes } }),
+    ]);
+    return {
+      cnes, nome: est.nomeFantasia || est.nomeRazaoSocial, razaoSocial: est.nomeRazaoSocial, tipo: categoryFromTipoUnidade(est.codigoTipoUnidade), tipoDescricao: tipo?.descricaoTipoUnidade || null,
+      endereco: establishmentAddress(est), cep: est.codigoCepEstabelecimento, telefone: est.numeroTelefoneEstabelecimento || '', email: est.enderecoEmailEstabelecimento || '',
+      codigoMunicipio: est.codigoMunicipio, municipio: mun ? `${mun.municipio}/${mun.uf}` : null, desabilitada: !!est.codigoMotivoDesabilitacao, jaCadastrada,
+    };
   }
 
   /** Cria uma unidade a partir de um estabelecimento real do CNES (sincronizado ou consultado na API). */

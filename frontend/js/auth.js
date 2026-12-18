@@ -195,12 +195,49 @@
       });
     }
 
-    /* ---- Acesso profissional: o cadastro é feito pelo gestor da rede ---- */
-    qs("#btn-solicitar").addEventListener("click", () => {
+    /* ---- Solicitação de acesso do profissional (o gestor da rede aprova ou nega) ---- */
+    qs("#btn-solicitar").addEventListener("click", async () => {
+      let op;
+      try { op = await C.Api.get("/professional-requests/options", null, { auth: false }); }
+      catch (err) { C.erroApi(err, "Não foi possível abrir o formulário"); return; }
+      if (!op.unidades.length) { C.toast("Nenhuma unidade de saúde cadastrada ainda. Procure o gestor da rede.", "alerta"); return; }
       C.abrirModal({
-        titulo: "Acesso de profissionais",
-        corpo: `<p>Por segurança, contas de profissionais de saúde são criadas exclusivamente pelo gestor da rede, após validação do registro profissional (CRM/COREN) e do vínculo com a unidade.</p>
-          <ul class="privacy-list"><li>${ico("building-2")} Procure a coordenação da sua unidade de saúde.</li><li>${ico("id-card")} Tenha em mãos CPF, registro profissional e unidade de atuação.</li><li>${ico("key-round")} Você receberá a senha inicial do gestor e poderá redefini-la em "Esqueci minha senha".</li></ul>`
+        titulo: "Solicitar acesso de profissional", tamanho: "lg",
+        corpo: `<p class="muted">Preencha seus dados. O gestor da rede vai analisar e aprovar ou negar o acesso. Depois de aprovado, você entra com seu <strong>CPF</strong> e a <strong>senha</strong> escolhida aqui.</p>
+          <form id="form-sol" class="form-grid" novalidate>
+            <div class="field span-all"><label for="sl-nome">Nome completo <span class="req">*</span></label><input class="input" id="sl-nome" name="nome" required autocomplete="name"><span class="field-error" data-erro-de="sl-nome"></span></div>
+            <div class="field"><label for="sl-cpf">CPF <span class="req">*</span></label><input class="input" id="sl-cpf" name="cpf" inputmode="numeric" maxlength="14" required><span class="field-error" data-erro-de="sl-cpf"></span></div>
+            <div class="field"><label for="sl-cargo">Cargo <span class="req">*</span></label><select class="select" id="sl-cargo" name="cargo" required>${op.cargos.map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
+            <div class="field"><label for="sl-reg">Registro profissional <span class="req">*</span></label><input class="input" id="sl-reg" name="registro" placeholder="CRM-RS 000000" required><span class="field-error" data-erro-de="sl-reg"></span></div>
+            <div class="field"><label for="sl-esp">Especialidade <span class="req">*</span></label><select class="select" id="sl-esp" name="especialidade" required><option value="">Selecione</option>${op.especialidades.map((e) => `<option>${esc(e)}</option>`).join("")}</select><span class="field-error" data-erro-de="sl-esp"></span></div>
+            <div class="field span-all"><label for="sl-uni">Unidade de atuação <span class="req">*</span></label><select class="select" id="sl-uni" name="unidadeId" required><option value="">Selecione</option>${op.unidades.map((u) => `<option value="${esc(u.id)}">${esc(u.nome)} (${esc(u.tipo)})</option>`).join("")}</select><span class="field-error" data-erro-de="sl-uni"></span></div>
+            <div class="field"><label for="sl-email">E-mail institucional <span class="req">*</span></label><input class="input" id="sl-email" type="email" name="email" required autocomplete="email"><span class="field-error" data-erro-de="sl-email"></span></div>
+            <div class="field"><label for="sl-tel">Telefone</label><input class="input" id="sl-tel" name="telefone" inputmode="tel" placeholder="(00) 00000-0000"></div>
+            <div class="field"><label for="sl-senha">Senha de acesso <span class="req">*</span></label><input class="input" id="sl-senha" type="password" name="senha" autocomplete="new-password" required><span class="field-hint">8+ caracteres, com letras e números.</span><span class="field-error" data-erro-de="sl-senha"></span></div>
+            <div class="field"><label for="sl-senha2">Confirmar senha <span class="req">*</span></label><input class="input" id="sl-senha2" type="password" name="senha2" autocomplete="new-password" required><span class="field-error" data-erro-de="sl-senha2"></span></div>
+          </form>`,
+        aoAbrir: (m) => { const c = qs("#sl-cpf", m); c.addEventListener("input", () => { c.value = C.formatarCPF(c.value); }); },
+        acoes: [
+          { label: "Cancelar", onClick: "fechar" },
+          { label: "Enviar solicitação", classe: "btn-primary", icone: "send", onClick: async (fechar, m) => {
+            const f = qs("#form-sol", m); const s1 = qs("#sl-senha", m).value;
+            if (!C.validarFormulario(f, {
+              cpf: (v) => (C.validarCPF(v) ? "" : "CPF inválido."),
+              email: (v) => (/^\S+@\S+\.\S+$/.test(v) ? "" : "E-mail inválido."),
+              senha: (v) => (v.length >= 8 && /[A-Za-z]/.test(v) && /\d/.test(v) ? "" : "Use 8+ caracteres com letras e números."),
+              senha2: (v) => (v === s1 ? "" : "As senhas não conferem.")
+            })) return;
+            const d = C.dadosFormulario(f); delete d.senha2;
+            d.cpf = C.somenteDigitos(d.cpf); d.nome = d.nome.trim();
+            if (!d.telefone) delete d.telefone;
+            try {
+              const r = await C.Api.post("/professional-requests", d, { auth: false });
+              fechar();
+              C.toast(r.message, "sucesso", "Solicitação enviada");
+              cpf.value = C.formatarCPF(d.cpf); senha.value = "";
+            } catch (err) { C.erroApi(err, "Solicitação não enviada"); }
+          } }
+        ]
       });
     });
 

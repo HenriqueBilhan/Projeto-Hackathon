@@ -1,0 +1,12 @@
+{
+  "name": "projeto-hackathon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Conecta — executa o backend (que também serve o frontend) a partir da raiz",
+  "scripts": {
+    "seed": "node scripts/run.js seed",
+    "dev": "node scripts/run.js dev",
+    "cnes:import": "npm --prefix backend run cnes:import --",
+    "setup": "npm --prefix backend run setup"
+  }
+}
