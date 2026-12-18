@@ -18,6 +18,8 @@ export function loadConfig() {
     env,
     isProd,
     port: num(process.env.PORT, 3000),
+    /** Quantidade de proxies na frente da API (Render = 1; Vercel + Render = 2). */
+    trustProxyHops: num(process.env.TRUST_PROXY_HOPS, 1),
     apiPrefix: 'api/v1',
     corsOrigins: list(process.env.CORS_ORIGINS),
     serveFrontend: bool(process.env.SERVE_FRONTEND, true),
@@ -32,6 +34,8 @@ export function loadConfig() {
       database: process.env.DB_NAME || 'conecta',
       logging: bool(process.env.DB_LOGGING, false),
       poolSize: num(process.env.DB_POOL_SIZE, 10),
+      /** true para bancos em nuvem que exigem TLS (TiDB Cloud, Railway, PlanetScale...). */
+      ssl: bool(process.env.DB_SSL, false),
     },
     jwt: {
       accessSecret: process.env.JWT_ACCESS_SECRET || '',

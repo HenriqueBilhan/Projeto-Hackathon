@@ -31,6 +31,9 @@
   <main>
 
     <div class="page-head"><div><h1>Gerenciamento de profissionais</h1><p>Cadastre profissionais, defina unidade de atuação e especialidade e controle o acesso à plataforma.</p></div><div class="btn-row"><button type="button" class="btn btn-primary" id="btn-novo-prof"><i data-lucide="user-plus" aria-hidden="true"></i> Cadastrar profissional</button></div></div>
+    <section class="card section" aria-labelledby="t-sol" id="sec-sol"><div class="card-header"><h2 id="t-sol"><i data-lucide="user-plus" aria-hidden="true"></i> Solicitações de acesso <span class="badge" id="sol-contagem"></span></h2></div>
+      <div id="sol-tabela"></div>
+    </section>
     <section aria-label="Resumo"><div class="grid grid-4" id="pf-resumo"></div></section>
     <section class="card section" aria-labelledby="t-pf"><div class="card-header"><h2 id="t-pf"><i data-lucide="user-cog" aria-hidden="true"></i> Profissionais cadastrados</h2></div>
       <form id="filtros-prof" class="filters" role="search">

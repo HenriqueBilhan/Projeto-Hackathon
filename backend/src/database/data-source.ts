@@ -20,6 +20,7 @@ export function buildDataSourceOptions(overrides: Partial<DataSourceOptions> = {
     entities: ENTITIES,
     migrations: [__dirname + '/migrations/*.{ts,js}'],
     migrationsTableName: 'typeorm_migrations',
+    ssl: config.db.ssl ? { minVersion: 'TLSv1.2', rejectUnauthorized: true } : undefined,
     synchronize: false,
     migrationsRun: false,
     logging: config.db.logging ? ['query', 'error'] : ['error'],

@@ -7,7 +7,7 @@ import { config } from './config/configuration';
 /** Configuração HTTP compartilhada entre a aplicação e os testes e2e. */
 export function configureApp(app: INestApplication, opts: { swagger?: boolean } = {}) {
   const express = app.getHttpAdapter().getInstance();
-  express.set('trust proxy', 1);
+  express.set('trust proxy', config.trustProxyHops);
   express.disable('x-powered-by');
   app.use(helmet({
     contentSecurityPolicy: {
